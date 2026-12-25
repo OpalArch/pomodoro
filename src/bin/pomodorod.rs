@@ -33,16 +33,18 @@ fn main() {
     });
 
     let socket_path = pomodoro::get_socket_path();
-    let socket_path = socket_path.as_str();
 
-    let _ = fs::remove_file(socket_path);
+    let _ = fs::remove_file(&socket_path);
 
-    let Ok(listener) = UnixListener::bind(socket_path) else {
-        eprintln!("Couldn't bind to Unix socket {socket_path}");
+    let Ok(listener) = UnixListener::bind(&socket_path) else {
+        eprintln!(
+            "Error: couldn't bind to Unix socket {}",
+            socket_path.display()
+        );
         process::exit(1);
     };
 
-    println!("Now listening on {socket_path}");
+    println!("Now listening on {}", socket_path.display());
 
     for incoming in listener.incoming() {
         let Ok(stream) = incoming else {
@@ -56,16 +58,22 @@ fn main() {
 fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
     let mut buf = [0u8; 64];
     let Ok(size) = stream.read(&mut buf) else {
-        stream_response(&mut stream, "ERR failed to read stream");
+        let reason = "failed to read stream";
+        let response = format!("{} {}", Response::Err, reason);
+        stream_response(&mut stream, &response);
         return;
     };
     let Ok(cmd) = str::from_utf8(&buf[..size]) else {
-        stream_response(&mut stream, "ERR failed to convert bytes to string");
+        let reason = "failed to convert bytes to string";
+        let response = format!("{} {}", Response::Err, reason);
+        stream_response(&mut stream, &response);
         return;
     };
 
     let Ok(cmd) = Command::from_str(cmd) else {
-        stream_response(&mut stream, "ERR invalid arguments");
+        let reason = "invalid arguments";
+        let response = format!("{} {}", Response::Err, reason);
+        stream_response(&mut stream, &response);
         return;
     };
 
@@ -88,21 +96,24 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         }
         Command::Skip => {
             pomodoro.skip();
-            stream_response(&mut stream, "OK");
+            stream_response(&mut stream, &Response::Ok.to_string());
         }
         Command::Status => {
             let (period, duration, is_running) = pomodoro.time_left();
             let response = format!(
-                "OK {} {} {is_running}",
+                "{} {} {} {}",
+                Response::Ok,
                 period.to_string(),
-                duration.as_secs()
+                duration.as_secs(),
+                is_running
             );
             stream_response(&mut stream, &response);
         }
         Command::Info => {
             let config = pomodoro.config();
             let response = format!(
-                "OK {} {}",
+                "{} {} {}",
+                Response::Ok,
                 config.session_duration.as_secs(),
                 config.break_duration.as_secs()
             );
@@ -113,11 +124,11 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         }
         Command::Add(dur) => {
             pomodoro.add(dur);
-            stream_response(&mut stream, "OK");
+            stream_response(&mut stream, &Response::Ok.to_string());
         }
         Command::Subtract(dur) => {
             pomodoro.subtract(dur);
-            stream_response(&mut stream, "OK");
+            stream_response(&mut stream, &Response::Ok.to_string());
         }
     }
 }

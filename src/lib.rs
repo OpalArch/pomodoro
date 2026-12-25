@@ -43,6 +43,7 @@ pub const HELP_MESSAGE: &str = "pomodoroctl <command> [options]
 - `resume`
 - `skip`
 - `status`
+- `info`
 - `help` | `--help` | `-h`
 - `add <seconds>`
 - `sub <seconds>`
@@ -205,7 +206,7 @@ impl Pomodoro {
     }
 }
 
-pub fn get_socket_path() -> String {
+pub fn get_socket_path() -> PathBuf {
     const SOCKET_NAME: &str = "pomodorod.sock";
     const RUN_PATH: &str = "XDG_RUNTIME_DIR";
     const TMP_PATH: &str = "/tmp";
@@ -213,6 +214,6 @@ pub fn get_socket_path() -> String {
         Some(run_dir) => PathBuf::from(run_dir),
         None => PathBuf::from(TMP_PATH),
     };
-    let socket_path = PathBuf::from(socket_dir).join(SOCKET_NAME);
-    socket_path.into_string().unwrap()
+    let socket_path = socket_dir.join(SOCKET_NAME);
+    socket_path
 }
