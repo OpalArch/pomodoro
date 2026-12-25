@@ -12,20 +12,22 @@ fn main() {
 
     let args: Vec<String> = env::args().skip(1).collect();
 
-    let cmd = match args.join(" ") {
-        cmd if HELP_CMDS.contains(&cmd.as_str()) => {
-            println!("{}", HELP_MESSAGE);
-            process::exit(0);
-        }
-        cmd => cmd,
-    };
+    if args.is_empty() || HELP_CMDS.contains(&args[0].as_str()) {
+        println!("{}", HELP_MESSAGE);
+        process::exit(0);
+    }
+
+    let cmd = args.join(" ");
 
     let Ok(mut stream) = UnixStream::connect(pomodoro::get_socket_path()) else {
         eprintln!("Failed to connect to socket.");
         process::exit(1);
     };
 
-    let _ = stream.write_all(&cmd.as_bytes());
+    let Ok(_) = stream.write_all(&cmd.as_bytes()) else {
+        eprintln!("Failed to stream commands.");
+        process::exit(1);
+    };
     let mut response = [0u8; 64];
     let Ok(size) = stream.read(&mut response) else {
         eprintln!("Failed to read response from daemon.");
