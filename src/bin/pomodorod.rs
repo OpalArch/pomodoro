@@ -3,6 +3,7 @@ use std::{
     io::{Read, Write},
     os::unix::net::{UnixListener, UnixStream},
     process,
+    str::FromStr,
     time::Duration,
 };
 
@@ -11,19 +12,19 @@ use pomodoro::{Command, Pomodoro, PomodoroConfig, Response};
 fn main() {
     let args: Vec<String> = env::args().collect();
     let Some(session_duration) = args.get(1) else {
-        eprintln!("No session duration provided");
+        eprintln!("Error: No session duration provided");
         process::exit(2);
     };
     let Some(break_duration) = args.get(2) else {
-        eprintln!("No break duration provided");
+        eprintln!("Error: No break duration provided");
         process::exit(2);
     };
     let Ok(session_duration): Result<u64, _> = session_duration.parse() else {
-        eprintln!("u64 required for session duration");
+        eprintln!("Error: u64 required for session duration");
         process::exit(2);
     };
     let Ok(break_duration): Result<u64, _> = break_duration.parse() else {
-        eprintln!("u64 required for break duration");
+        eprintln!("Error: u64 required for break duration");
         process::exit(2);
     };
 
@@ -70,11 +71,22 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         return;
     };
 
-    let Ok(cmd) = Command::from_str(cmd) else {
+    let Ok(mut cmd) = Command::from_str(cmd) else {
         let reason = "invalid arguments";
         let response = format!("{} {}", Response::Error, reason);
         stream_response(&mut stream, &response);
         return;
+    };
+
+    cmd = match cmd {
+        Command::Toggle => {
+            if pomodoro.is_running() {
+                Command::Pause
+            } else {
+                Command::Resume
+            }
+        }
+        other => other,
     };
 
     match cmd {
@@ -129,6 +141,10 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         Command::Subtract(dur) => {
             pomodoro.subtract(dur);
             stream_response(&mut stream, &Response::Ok.to_string());
+        }
+        Command::Toggle => {
+            eprintln!("This is unreachable code by business logic");
+            process::exit(1);
         }
     }
 }

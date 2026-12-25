@@ -56,17 +56,19 @@ impl FromStr for Period {
 
 pub const HELP_MESSAGE: &str = "pomodoroctl <command> [options]
 
-- `stop`
+- `toggle`
 - `pause`
 - `resume`
 - `skip`
 - `status`
 - `info`
-- `help` | `--help` | `-h`
+- `stop`
 - `add <seconds>`
 - `sub <seconds>`
+- `help` | `--help` | `-h`
 ";
 
+const TOGGLE_CMD: &str = "toggle";
 const RESUME_CMD: &str = "resume";
 const PAUSE_CMD: &str = "pause";
 const STOP_CMD: &str = "stop";
@@ -104,7 +106,9 @@ impl FromStr for Response {
     }
 }
 
+#[derive(PartialEq)]
 pub enum Command {
+    Toggle,
     Resume,
     Pause,
     Skip,
@@ -115,22 +119,27 @@ pub enum Command {
     Subtract(Duration),
 }
 
-impl Command {
-    pub fn to_str(&self) -> String {
+impl fmt::Display for Command {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Command::Resume => RESUME_CMD.to_string(),
-            Command::Pause => PAUSE_CMD.to_string(),
-            Command::Skip => SKIP_CMD.to_string(),
-            Command::Status => STATUS_CMD.to_string(),
-            Command::Info => INFO_CMD.to_string(),
-            Command::Stop => STOP_CMD.to_string(),
-            Command::Add(dur) => format!("{} {}", ADD_CMD, dur.as_secs()),
-            Command::Subtract(dur) => format!("{} {}", SUBTRACT_CMD, dur.as_secs()),
+            Command::Toggle => f.write_str(TOGGLE_CMD),
+            Command::Resume => f.write_str(RESUME_CMD),
+            Command::Pause => f.write_str(PAUSE_CMD),
+            Command::Skip => f.write_str(SKIP_CMD),
+            Command::Status => f.write_str(STATUS_CMD),
+            Command::Info => f.write_str(INFO_CMD),
+            Command::Stop => f.write_str(STOP_CMD),
+            Command::Add(dur) => write!(f, "{} {}", ADD_CMD, dur.as_secs()),
+            Command::Subtract(dur) => write!(f, "{} {}", SUBTRACT_CMD, dur.as_secs()),
         }
     }
+}
 
-    pub fn from_str(cmd: &str) -> Result<Self, ()> {
+impl FromStr for Command {
+    type Err = FromStrParseError;
+    fn from_str(cmd: &str) -> Result<Self, Self::Err> {
         match cmd {
+            TOGGLE_CMD => Ok(Command::Toggle),
             RESUME_CMD => Ok(Command::Resume),
             PAUSE_CMD => Ok(Command::Pause),
             STOP_CMD => Ok(Command::Stop),
@@ -141,14 +150,20 @@ impl Command {
             _ if cmd.starts_with(SUBTRACT_CMD) => {
                 Ok(Command::Subtract(Command::duration_parser(cmd)?))
             }
-            _ => Err(()),
+            _ => Err(FromStrParseError),
         }
     }
+}
 
-    fn duration_parser(cmd: &str) -> Result<Duration, ()> {
+impl Command {
+    fn duration_parser(cmd: &str) -> Result<Duration, FromStrParseError> {
         let args: Vec<&str> = cmd.split_whitespace().collect();
-        let dur = args.get(1).ok_or(())?;
-        let secs: u64 = dur.trim().parse().map_err(|_| ())?;
+        let Some(dur) = args.get(1) else {
+            return Err(FromStrParseError);
+        };
+        let Ok(secs): Result<u64, _> = dur.trim().parse() else {
+            return Err(FromStrParseError);
+        };
         Ok(Duration::from_secs(secs))
     }
 }
@@ -167,7 +182,7 @@ impl Pomodoro {
     }
 
     pub fn resume(&mut self) -> bool {
-        if self.undiffed_since.is_none() {
+        if !self.is_running() {
             self.undiffed_since = Some(Instant::now());
             return true;
         }
@@ -175,7 +190,7 @@ impl Pomodoro {
     }
 
     pub fn pause(&mut self) -> bool {
-        if self.undiffed_since.is_some() {
+        if self.is_running() {
             self.update_time_remaining();
             self.undiffed_since = None;
             return true;
@@ -211,6 +226,10 @@ impl Pomodoro {
             return false;
         }
         true
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.undiffed_since.is_some()
     }
 
     fn update_time_remaining(&mut self) {

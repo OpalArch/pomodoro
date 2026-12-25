@@ -36,13 +36,14 @@ fn main() {
         status[2].parse::<u64>().unwrap(),
         status[3].parse::<bool>().unwrap(),
     );
-    println!(
-        "{{\"text\": \"{} {}:{}\"}}",
-        match period {
-            Period::Work => Icon::Work,
-            Period::Break => Icon::Break,
-        },
-        time_remaining / 60,
-        time_remaining % 60,
-    );
+
+    let icon = match period {
+        Period::Work => Icon::Work,
+        Period::Break => Icon::Break,
+    };
+    let minutes = time_remaining / 60;
+    let seconds = time_remaining % 60;
+    let text = format!("{icon}  {minutes}:{seconds:02}");
+    let tooltip = format!("{period} period");
+    println!("{text}\n{tooltip}");
 }
