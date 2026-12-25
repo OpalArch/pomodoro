@@ -219,13 +219,9 @@ impl Pomodoro {
         self.time_remaining = self.time_remaining.saturating_add(time);
     }
 
-    pub fn subtract(&mut self, time: Duration) -> bool {
-        let remaining = self.time_remaining.saturating_sub(time);
-        if remaining.is_zero() {
-            self.finish_period();
-            return false;
-        }
-        true
+    pub fn subtract(&mut self, time: Duration) {
+        self.time_remaining = self.time_remaining.saturating_sub(time);
+        self.update_time_remaining();
     }
 
     pub fn is_running(&self) -> bool {

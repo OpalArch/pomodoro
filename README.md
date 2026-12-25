@@ -1,10 +1,10 @@
 # Pomodoro
 
-Pomodoro timer daemon and CLI for Linux, because it totally hasn't been made before...
+Pomodoro timer daemon and CLI for Linux, because it totally hasn't been made before!
 
-**..but this one has Waybar integration!**
+..this one has **Waybar integration** though!
 
-_I did this to learn Rust and systems programming. This is 100% hand-written._
+_I did this to learn Rust and a bit of systems programming. This is 100% hand-written._
 
 _Also, I use the timer myself daily. Or plan to, at the time of writing._
 
@@ -44,18 +44,22 @@ The top two subcommands you'll most use are probably `status` and `resume`.
 
 ### waybar-pomodoro
 
-The exec-script for waybar.
-
-A sample custom module that calls it looks like:
+The exec-script for [Waybar](https://github.com/Alexays/Waybar). Example usage:
 
 ```jsonc
+{
+  "modules-right": ["custom/pomodoro"],
   "custom/pomodoro": {
     "exec": "waybar-pomodoro",
-    "exec-on-event": false,
-    "return-type": "json",
+    "on-click": "pomodoroctl toggle",
     "interval": 1,
   },
+}
 ```
+
+Then you can just click the module to resume or pause the timer.
+
+### Misc
 
 There is also `pomodoro` lib crate for pure domain models + some types, functions, etc. common to the binaries for end to end type safety.
 
