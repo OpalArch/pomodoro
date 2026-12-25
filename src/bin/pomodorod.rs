@@ -28,7 +28,7 @@ fn main() {
     };
 
     let mut pomodoro = Pomodoro::new(PomodoroConfig {
-        session_duration: Duration::from_secs(session_duration),
+        work_duration: Duration::from_secs(session_duration),
         break_duration: Duration::from_secs(break_duration),
     });
 
@@ -114,7 +114,7 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
             let response = format!(
                 "{} {} {}",
                 Response::Ok,
-                config.session_duration.as_secs(),
+                config.work_duration.as_secs(),
                 config.break_duration.as_secs()
             );
             stream_response(&mut stream, &response);

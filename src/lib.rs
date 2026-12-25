@@ -8,7 +8,7 @@ use std::{
 
 #[derive(Clone, Copy)]
 pub struct PomodoroConfig {
-    pub session_duration: Duration,
+    pub work_duration: Duration,
     pub break_duration: Duration,
 }
 
@@ -23,14 +23,14 @@ pub struct Pomodoro {
 
 #[derive(Clone, Copy)]
 pub enum Period {
-    Session,
+    Work,
     Break,
 }
 
 impl fmt::Display for Period {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Period::Session => "Session",
+            Period::Work => "Work",
             Period::Break => "Break",
         })
     }
@@ -126,11 +126,11 @@ impl Command {
 
 impl Pomodoro {
     pub fn new(config: PomodoroConfig) -> Self {
-        let time_remaining = config.session_duration;
+        let time_remaining = config.work_duration;
         Self {
             config,
 
-            period: Period::Session,
+            period: Period::Work,
 
             undiffed_since: None,
             time_remaining,
@@ -199,8 +199,8 @@ impl Pomodoro {
 
     fn finish_period(&mut self) {
         (self.period, self.time_remaining) = match self.period {
-            Period::Session => (Period::Break, self.config.break_duration),
-            Period::Break => (Period::Session, self.config.session_duration),
+            Period::Work => (Period::Break, self.config.break_duration),
+            Period::Break => (Period::Work, self.config.work_duration),
         };
         self.undiffed_since = None;
     }
