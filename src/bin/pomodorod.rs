@@ -1,33 +1,59 @@
 use std::{
-    fs,
+    env, fs,
     io::{Read, Write},
     os::unix::net::{UnixListener, UnixStream},
     process,
+    time::Duration,
 };
 
-use pomodoro::Command;
+use pomodoro::{Command, Pomodoro, PomodoroConfig, Response};
 
 fn main() {
+    let args: Vec<String> = env::args().collect();
+    let Some(session_duration) = args.get(1) else {
+        eprintln!("No session duration provided");
+        process::exit(2);
+    };
+    let Some(break_duration) = args.get(2) else {
+        eprintln!("No break duration provided");
+        process::exit(2);
+    };
+    let Ok(session_duration): Result<u64, _> = session_duration.parse() else {
+        eprintln!("u64 required for session duration");
+        process::exit(2);
+    };
+    let Ok(break_duration): Result<u64, _> = break_duration.parse() else {
+        eprintln!("u64 required for break duration");
+        process::exit(2);
+    };
+
+    let mut pomodoro = Pomodoro::new(PomodoroConfig {
+        session_duration: Duration::from_secs(session_duration),
+        break_duration: Duration::from_secs(break_duration),
+    });
+
     let socket_path = pomodoro::get_socket_path();
     let socket_path = socket_path.as_str();
 
     let _ = fs::remove_file(socket_path);
 
     let Ok(listener) = UnixListener::bind(socket_path) else {
-        eprintln!("Couldn't bind to Unix socket {}", socket_path);
+        eprintln!("Couldn't bind to Unix socket {socket_path}");
         process::exit(1);
     };
+
+    println!("Now listening on {socket_path}");
 
     for incoming in listener.incoming() {
         let Ok(stream) = incoming else {
             eprintln!("Error: failed to handle connection");
             continue;
         };
-        handle_client(stream);
+        handle_client(stream, &mut pomodoro);
     }
 }
 
-fn handle_client(mut stream: UnixStream) {
+fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
     let mut buf = [0u8; 64];
     let Ok(size) = stream.read(&mut buf) else {
         stream_response(&mut stream, "ERR failed to read stream");
@@ -43,7 +69,57 @@ fn handle_client(mut stream: UnixStream) {
         return;
     };
 
-    let _ = stream.write_all(format!("command received: {}", cmd.to_str()).as_bytes());
+    match cmd {
+        Command::Resume => {
+            let response = if pomodoro.resume() {
+                Response::Ok.to_string()
+            } else {
+                format!("{} timer is already running", Response::Err)
+            };
+            stream_response(&mut stream, &response);
+        }
+        Command::Pause => {
+            let response = if pomodoro.pause() {
+                Response::Ok.to_string()
+            } else {
+                format!("{} timer is already paused", Response::Err)
+            };
+            stream_response(&mut stream, &response);
+        }
+        Command::Skip => {
+            pomodoro.skip();
+            stream_response(&mut stream, "OK");
+        }
+        Command::Status => {
+            let (period, duration, is_running) = pomodoro.time_left();
+            let response = format!(
+                "OK {} {} {is_running}",
+                period.to_string(),
+                duration.as_secs()
+            );
+            stream_response(&mut stream, &response);
+        }
+        Command::Info => {
+            let config = pomodoro.config();
+            let response = format!(
+                "OK {} {}",
+                config.session_duration.as_secs(),
+                config.break_duration.as_secs()
+            );
+            stream_response(&mut stream, &response);
+        }
+        Command::Stop => {
+            todo!("Stop timer")
+        }
+        Command::Add(dur) => {
+            pomodoro.add(dur);
+            stream_response(&mut stream, "OK");
+        }
+        Command::Subtract(dur) => {
+            pomodoro.subtract(dur);
+            stream_response(&mut stream, "OK");
+        }
+    }
 }
 
 fn stream_response(stream: &mut UnixStream, response: &str) {

@@ -1,12 +1,15 @@
+use core::fmt;
 use std::{
     env,
     path::PathBuf,
+    str,
     time::{Duration, Instant},
 };
 
+#[derive(Clone, Copy)]
 pub struct PomodoroConfig {
-    session_duration: Duration,
-    break_duration: Duration,
+    pub session_duration: Duration,
+    pub break_duration: Duration,
 }
 
 pub struct Pomodoro {
@@ -14,7 +17,7 @@ pub struct Pomodoro {
 
     period: Period,
 
-    unpaused_since: Option<Instant>,
+    undiffed_since: Option<Instant>,
     time_remaining: Duration,
 }
 
@@ -22,6 +25,15 @@ pub struct Pomodoro {
 pub enum Period {
     Session,
     Break,
+}
+
+impl fmt::Display for Period {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Period::Session => "Session",
+            Period::Break => "Break",
+        })
+    }
 }
 
 pub const HELP_MESSAGE: &str = "pomodoroctl <command> [options]
@@ -44,6 +56,23 @@ const STATUS_CMD: &str = "status";
 const INFO_CMD: &str = "info";
 const ADD_CMD: &str = "add";
 const SUBTRACT_CMD: &str = "sub";
+
+const RESPONSE_OK: &str = "OK";
+const RESPONSE_ERR: &str = "ERR";
+
+pub enum Response {
+    Ok,
+    Err,
+}
+
+impl fmt::Display for Response {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Response::Ok => RESPONSE_OK,
+            Response::Err => RESPONSE_ERR,
+        })
+    }
+}
 
 pub enum Command {
     Resume,
@@ -102,33 +131,43 @@ impl Pomodoro {
 
             period: Period::Session,
 
-            unpaused_since: None,
+            undiffed_since: None,
             time_remaining,
         }
     }
 
-    pub fn resume(&mut self) {
-        if self.unpaused_since.is_none() {
-            self.unpaused_since = Some(Instant::now());
+    pub fn resume(&mut self) -> bool {
+        if self.undiffed_since.is_none() {
+            self.undiffed_since = Some(Instant::now());
+            return true;
         }
+        false
     }
 
-    pub fn pause(&mut self) {
-        self.update();
-        self.unpaused_since = None;
+    pub fn pause(&mut self) -> bool {
+        if self.undiffed_since.is_some() {
+            self.update_time_remaining();
+            self.undiffed_since = None;
+            return true;
+        }
+        false
     }
 
     pub fn skip(&mut self) {
-        (self.period, self.time_remaining) = match self.period {
-            Period::Session => (Period::Break, self.config.break_duration),
-            Period::Break => (Period::Session, self.config.session_duration),
-        };
-        self.unpaused_since = None;
+        self.finish_period();
     }
 
-    pub fn time_left(&mut self) -> (Period, Duration) {
-        self.update();
-        (self.period, self.time_remaining)
+    pub fn time_left(&mut self) -> (Period, Duration, bool) {
+        self.update_time_remaining();
+        (
+            self.period,
+            self.time_remaining,
+            self.undiffed_since.is_some(),
+        )
+    }
+
+    pub fn config(&self) -> PomodoroConfig {
+        self.config
     }
 
     pub fn add(&mut self, time: Duration) {
@@ -136,18 +175,33 @@ impl Pomodoro {
     }
 
     pub fn subtract(&mut self, time: Duration) -> bool {
-        let remaining = self.time_remaining.checked_sub(time);
-        self.time_remaining = remaining.unwrap_or(Duration::ZERO);
-        remaining.is_some()
+        let remaining = self.time_remaining.saturating_sub(time);
+        if remaining.is_zero() {
+            self.finish_period();
+            return false;
+        }
+        true
     }
 
-    fn update(&mut self) {
-        if let Some(running_since) = self.unpaused_since {
-            self.time_remaining = self
-                .time_remaining
-                .checked_sub(running_since.elapsed())
-                .unwrap_or(Duration::ZERO);
+    fn update_time_remaining(&mut self) {
+        let Some(undiffed_since) = self.undiffed_since else {
+            return;
+        };
+
+        self.time_remaining = self.time_remaining.saturating_sub(undiffed_since.elapsed());
+        self.undiffed_since = Some(Instant::now());
+
+        if self.time_remaining.is_zero() {
+            self.finish_period();
         }
+    }
+
+    fn finish_period(&mut self) {
+        (self.period, self.time_remaining) = match self.period {
+            Period::Session => (Period::Break, self.config.break_duration),
+            Period::Break => (Period::Session, self.config.session_duration),
+        };
+        self.undiffed_since = None;
     }
 }
 
