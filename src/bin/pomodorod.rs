@@ -59,20 +59,20 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
     let mut buf = [0u8; 64];
     let Ok(size) = stream.read(&mut buf) else {
         let reason = "failed to read stream";
-        let response = format!("{} {}", Response::Err, reason);
+        let response = format!("{} {}", Response::Error, reason);
         stream_response(&mut stream, &response);
         return;
     };
     let Ok(cmd) = str::from_utf8(&buf[..size]) else {
         let reason = "failed to convert bytes to string";
-        let response = format!("{} {}", Response::Err, reason);
+        let response = format!("{} {}", Response::Error, reason);
         stream_response(&mut stream, &response);
         return;
     };
 
     let Ok(cmd) = Command::from_str(cmd) else {
         let reason = "invalid arguments";
-        let response = format!("{} {}", Response::Err, reason);
+        let response = format!("{} {}", Response::Error, reason);
         stream_response(&mut stream, &response);
         return;
     };
@@ -82,7 +82,7 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
             let response = if pomodoro.resume() {
                 Response::Ok.to_string()
             } else {
-                format!("{} timer is already running", Response::Err)
+                format!("{} timer is already running", Response::Error)
             };
             stream_response(&mut stream, &response);
         }
@@ -90,7 +90,7 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
             let response = if pomodoro.pause() {
                 Response::Ok.to_string()
             } else {
-                format!("{} timer is already paused", Response::Err)
+                format!("{} timer is already paused", Response::Error)
             };
             stream_response(&mut stream, &response);
         }

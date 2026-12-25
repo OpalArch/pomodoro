@@ -2,7 +2,7 @@ use core::fmt;
 use std::{
     env,
     path::PathBuf,
-    str,
+    str::{self, FromStr},
     time::{Duration, Instant},
 };
 
@@ -21,18 +21,36 @@ pub struct Pomodoro {
     time_remaining: Duration,
 }
 
+#[derive(Debug)]
+pub struct FromStrParseError;
+
 #[derive(Clone, Copy)]
 pub enum Period {
     Work,
     Break,
 }
 
+const WORK_STR: &str = "Work";
+const BREAK_STR: &str = "Break";
+
 impl fmt::Display for Period {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Period::Work => "Work",
-            Period::Break => "Break",
+            Period::Work => WORK_STR,
+            Period::Break => BREAK_STR,
         })
+    }
+}
+
+impl FromStr for Period {
+    type Err = FromStrParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            WORK_STR => Ok(Period::Work),
+            BREAK_STR => Ok(Period::Break),
+            _ => Err(FromStrParseError),
+        }
     }
 }
 
@@ -63,15 +81,26 @@ const RESPONSE_ERR: &str = "ERR";
 
 pub enum Response {
     Ok,
-    Err,
+    Error,
 }
 
 impl fmt::Display for Response {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Response::Ok => RESPONSE_OK,
-            Response::Err => RESPONSE_ERR,
+            Response::Error => RESPONSE_ERR,
         })
+    }
+}
+
+impl FromStr for Response {
+    type Err = FromStrParseError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            RESPONSE_OK => Ok(Response::Ok),
+            RESPONSE_ERR => Ok(Response::Error),
+            _ => Err(FromStrParseError),
+        }
     }
 }
 
