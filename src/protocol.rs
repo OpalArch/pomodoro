@@ -61,8 +61,8 @@ impl FromStr for Code {
 pub enum Response {
     Success(String),
     Status {
-        secs: u64,
         period: Period,
+        secs: u64,
         is_running: bool,
     },
     Info(PomodoroConfig),
@@ -105,12 +105,12 @@ impl FromStr for Response {
             Code::Success => Ok(Response::Success(rest.to_string())),
             Code::Status => {
                 let mut args = rest.split_whitespace();
+                let period = args.next().ok_or(FromStrParseError)?.parse::<Period>()?;
                 let secs = args
                     .next()
                     .ok_or(FromStrParseError)?
                     .parse::<u64>()
                     .map_err(|_| FromStrParseError)?;
-                let period = args.next().ok_or(FromStrParseError)?.parse::<Period>()?;
                 let is_running = args
                     .next()
                     .ok_or(FromStrParseError)?
@@ -118,8 +118,8 @@ impl FromStr for Response {
                     .map_err(|_| FromStrParseError)?;
 
                 Ok(Response::Status {
-                    secs,
                     period,
+                    secs,
                     is_running,
                 })
             }

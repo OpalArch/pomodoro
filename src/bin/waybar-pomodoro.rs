@@ -50,7 +50,7 @@ fn main() {
     let Response::Status {
         secs: time_remaining,
         period,
-        is_running: _,
+        is_running,
     } = response
     else {
         if let Response::ClientError(msg) = response {
@@ -69,6 +69,7 @@ fn main() {
         Period::Work => Icon::Work,
         Period::Break => Icon::Break,
     };
+    let pause_indicator = if is_running { "" } else { " (paused)" };
     let minutes = time_remaining / 60;
     let seconds = time_remaining % 60;
 
@@ -76,7 +77,7 @@ fn main() {
         send_notification(&period);
     }
 
-    let text = format!("{icon}  {minutes}:{seconds:02}");
+    let text = format!("{icon}  {minutes}:{seconds:02}{pause_indicator}");
     let tooltip = format!("{period} period");
     println!("{text}\n{tooltip}");
 }
