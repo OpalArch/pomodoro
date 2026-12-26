@@ -1,6 +1,8 @@
 use core::fmt;
 use std::{env, path::PathBuf, str::FromStr, time::Duration};
 
+use crate::{Period, PomodoroConfig};
+
 pub const HELP_MESSAGE: &str = "pomodoroctl <command> [options]
 
 - `toggle`
@@ -15,6 +17,150 @@ pub const HELP_MESSAGE: &str = "pomodoroctl <command> [options]
 - `help` | `--help` | `-h`
 ";
 
+const CODE_SUCCESS: &str = "OK";
+const CODE_STATUS: &str = "STATUS";
+const CODE_INFO: &str = "INFO";
+const CODE_CLI_ERR: &str = "400";
+const CODE_SRV_ERR: &str = "500";
+
+pub enum Code {
+    Success,
+    Status,
+    Info,
+    ClientError,
+    ServerError,
+}
+
+impl fmt::Display for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match self {
+            Code::Success => CODE_SUCCESS,
+            Code::Status => CODE_STATUS,
+            Code::Info => CODE_INFO,
+            Code::ClientError => CODE_CLI_ERR,
+            Code::ServerError => CODE_SRV_ERR,
+        };
+        f.write_str(s)
+    }
+}
+
+impl FromStr for Code {
+    type Err = FromStrParseError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            CODE_SUCCESS => Ok(Code::Success),
+            CODE_STATUS => Ok(Code::Status),
+            CODE_INFO => Ok(Code::Info),
+            CODE_CLI_ERR => Ok(Code::ClientError),
+            CODE_SRV_ERR => Ok(Code::ServerError),
+            _ => Err(FromStrParseError),
+        }
+    }
+}
+
+pub enum Response {
+    Success(String),
+    Status {
+        secs: u64,
+        period: Period,
+        is_running: bool,
+    },
+    Info(PomodoroConfig),
+    ClientError(String),
+    ServerError(String),
+}
+
+impl fmt::Display for Response {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let code = self.code();
+        match self {
+            Response::Success(msg) => write!(f, "{code} {msg}"),
+            Response::Status {
+                period,
+                secs,
+                is_running,
+            } => write!(f, "{code} {period} {secs} {is_running}"),
+            Response::Info(config) => {
+                let work_duration_secs = config.work_duration.as_secs();
+                let break_duration_secs = config.break_duration.as_secs();
+                write!(f, "{code} {work_duration_secs} {break_duration_secs}")
+            }
+            Response::ClientError(reason) => write!(f, "{code} {reason}"),
+            Response::ServerError(reason) => write!(f, "{code} {reason}"),
+        }
+    }
+}
+
+impl FromStr for Response {
+    type Err = FromStrParseError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let Some((code, rest)) = s.split_once(' ') else {
+            return Err(FromStrParseError);
+        };
+        let Ok(code) = Code::from_str(code) else {
+            return Err(FromStrParseError);
+        };
+
+        match code {
+            Code::Success => Ok(Response::Success(rest.to_string())),
+            Code::Status => {
+                let mut args = rest.split_whitespace();
+                let secs = args
+                    .next()
+                    .ok_or(FromStrParseError)?
+                    .parse::<u64>()
+                    .map_err(|_| FromStrParseError)?;
+                let period = args.next().ok_or(FromStrParseError)?.parse::<Period>()?;
+                let is_running = args
+                    .next()
+                    .ok_or(FromStrParseError)?
+                    .parse::<bool>()
+                    .map_err(|_| FromStrParseError)?;
+
+                Ok(Response::Status {
+                    secs,
+                    period,
+                    is_running,
+                })
+            }
+            Code::Info => {
+                let mut args = rest.split_whitespace();
+                let work_duration_secs = args
+                    .next()
+                    .ok_or(FromStrParseError)?
+                    .parse::<u64>()
+                    .map_err(|_| FromStrParseError)?;
+                let work_duration = Duration::from_secs(work_duration_secs);
+                let break_duration_secs = args
+                    .next()
+                    .ok_or(FromStrParseError)?
+                    .parse::<u64>()
+                    .map_err(|_| FromStrParseError)?;
+                let break_duration = Duration::from_secs(break_duration_secs);
+
+                Ok(Response::Info(PomodoroConfig {
+                    work_duration,
+                    break_duration,
+                }))
+            }
+            Code::ClientError => Ok(Response::ClientError(rest.to_string())),
+            Code::ServerError => Ok(Response::ServerError(rest.to_string())),
+        }
+    }
+}
+
+impl Response {
+    pub fn code(&self) -> Code {
+        match self {
+            Response::Success(_) => Code::Success,
+            Response::Status { .. } => Code::Status,
+            Response::Info(_) => Code::Info,
+            Response::ClientError(_) => Code::ClientError,
+            Response::ServerError(_) => Code::ServerError,
+        }
+    }
+}
+
 const TOGGLE_CMD: &str = "toggle";
 const RESUME_CMD: &str = "resume";
 const PAUSE_CMD: &str = "pause";
@@ -24,46 +170,6 @@ const STATUS_CMD: &str = "status";
 const INFO_CMD: &str = "info";
 const ADD_CMD: &str = "add";
 const SUBTRACT_CMD: &str = "sub";
-
-const RESPONSE_OK: &str = "OK";
-const RESPONSE_ERR: &str = "ERR";
-
-pub enum Code {
-    Success,
-    Error,
-}
-
-impl fmt::Display for Code {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Code::Success => RESPONSE_OK,
-            Code::Error => RESPONSE_ERR,
-        })
-    }
-}
-
-impl FromStr for Code {
-    type Err = FromStrParseError;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            RESPONSE_OK => Ok(Code::Success),
-            RESPONSE_ERR => Ok(Code::Error),
-            _ => Err(FromStrParseError),
-        }
-    }
-}
-
-pub fn get_socket_path() -> PathBuf {
-    const SOCKET_NAME: &str = "pomodorod.sock";
-    const RUN_PATH: &str = "XDG_RUNTIME_DIR";
-    const TMP_PATH: &str = "/tmp";
-    let socket_dir = match env::var_os(RUN_PATH) {
-        Some(run_dir) => PathBuf::from(run_dir),
-        None => PathBuf::from(TMP_PATH),
-    };
-    let socket_path = socket_dir.join(SOCKET_NAME);
-    socket_path
-}
 
 #[derive(PartialEq)]
 pub enum Command {
@@ -129,3 +235,15 @@ impl Command {
 
 #[derive(Debug)]
 pub struct FromStrParseError;
+
+pub fn get_socket_path() -> PathBuf {
+    const SOCKET_NAME: &str = "pomodorod.sock";
+    const RUN_PATH: &str = "XDG_RUNTIME_DIR";
+    const TMP_PATH: &str = "/tmp";
+    let socket_dir = match env::var_os(RUN_PATH) {
+        Some(run_dir) => PathBuf::from(run_dir),
+        None => PathBuf::from(TMP_PATH),
+    };
+    let socket_path = socket_dir.join(SOCKET_NAME);
+    socket_path
+}
