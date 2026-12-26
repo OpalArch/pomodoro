@@ -129,9 +129,6 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
             let response = Response::Info(config);
             stream_response(&mut stream, &response);
         }
-        Command::Stop => {
-            todo!("Stop timer")
-        }
         Command::Add(dur) => {
             pomodoro.add(dur);
             stream_response(&mut stream, &Response::Success(String::new()));
@@ -141,6 +138,17 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
             stream_response(&mut stream, &Response::Success(String::new()));
         }
         Command::Toggle => unreachable!("Toggle should have been resolved before this point"),
+        Command::Start(_) => {
+            let reason =
+                String::from("`start` is handled by the CLI! The daemon is already running...");
+            let response = Response::ClientError(reason);
+            stream_response(&mut stream, &response);
+        }
+        Command::Stop => {
+            let reason = String::from("`stop` requires client-side implementation! For now...");
+            let response = Response::ClientError(reason);
+            stream_response(&mut stream, &response);
+        }
     }
 }
 
