@@ -4,7 +4,7 @@ use std::{
     str::FromStr,
 };
 
-use pomodoro::{Period, Response};
+use pomodoro::{Period, protocol::Code};
 
 enum Icon {
     Work,
@@ -31,7 +31,7 @@ fn main() {
     };
     let status: Vec<&str> = status.split_whitespace().collect();
     let (response, period, time_remaining, is_paused) = (
-        Response::from_str(status[0]).unwrap(),
+        Code::from_str(status[0]).unwrap(),
         Period::from_str(status[1]).unwrap(),
         status[2].parse::<u64>().unwrap(),
         status[3].parse::<bool>().unwrap(),

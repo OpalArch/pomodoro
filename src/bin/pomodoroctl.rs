@@ -5,7 +5,7 @@ use std::{
     process,
 };
 
-use pomodoro::HELP_MESSAGE;
+use pomodoro::protocol::{self, HELP_MESSAGE};
 
 fn main() {
     const HELP_CMDS: [&str; 3] = ["--help", "-h", "help"];
@@ -19,7 +19,7 @@ fn main() {
 
     let cmd = args.join(" ");
 
-    let Ok(mut stream) = UnixStream::connect(pomodoro::get_socket_path()) else {
+    let Ok(mut stream) = UnixStream::connect(protocol::get_socket_path()) else {
         eprintln!("Failed to connect to socket.");
         process::exit(1);
     };
