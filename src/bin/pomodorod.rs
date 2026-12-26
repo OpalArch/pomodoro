@@ -9,7 +9,7 @@ use std::{
 
 use pomodoro::{
     Pomodoro, PomodoroConfig,
-    protocol::{self, Code, Command},
+    protocol::{self, Command, Response},
 };
 
 fn main() {
@@ -62,21 +62,21 @@ fn main() {
 fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
     let mut buf = [0u8; 64];
     let Ok(size) = stream.read(&mut buf) else {
-        let reason = "failed to read stream";
-        let response = format!("{} {}", Code::Error, reason);
+        let reason = String::from("failed to read stream");
+        let response = Response::ServerError(reason);
         stream_response(&mut stream, &response);
         return;
     };
     let Ok(cmd) = str::from_utf8(&buf[..size]) else {
-        let reason = "failed to convert bytes to string";
-        let response = format!("{} {}", Code::Error, reason);
+        let reason = String::from("failed to convert bytes to string");
+        let response = Response::ServerError(reason);
         stream_response(&mut stream, &response);
         return;
     };
 
     let Ok(mut cmd) = Command::from_str(cmd) else {
-        let reason = "invalid arguments";
-        let response = format!("{} {}", Code::Error, reason);
+        let reason = String::from("invalid arguments");
+        let response = Response::ServerError(reason);
         stream_response(&mut stream, &response);
         return;
     };
@@ -95,43 +95,38 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
     match cmd {
         Command::Resume => {
             let response = if pomodoro.resume() {
-                Code::Success.to_string()
+                Response::Success(String::new())
             } else {
-                format!("{} timer is already running", Code::Error)
+                let reason = String::from("timer is already running");
+                Response::ClientError(reason)
             };
             stream_response(&mut stream, &response);
         }
         Command::Pause => {
             let response = if pomodoro.pause() {
-                Code::Success.to_string()
+                Response::Success(String::new())
             } else {
-                format!("{} timer is already paused", Code::Error)
+                let reason = String::from("timer is already paused");
+                Response::ClientError(reason)
             };
             stream_response(&mut stream, &response);
         }
         Command::Skip => {
             pomodoro.skip();
-            stream_response(&mut stream, &Code::Success.to_string());
+            stream_response(&mut stream, &Response::Success(String::new()));
         }
         Command::Status => {
             let (period, duration, is_running) = pomodoro.time_left();
-            let response = format!(
-                "{} {} {} {}",
-                Code::Success,
-                period.to_string(),
-                duration.as_secs(),
-                is_running
-            );
+            let response = Response::Status {
+                secs: duration.as_secs(),
+                period,
+                is_running,
+            };
             stream_response(&mut stream, &response);
         }
         Command::Info => {
             let config = pomodoro.config();
-            let response = format!(
-                "{} {} {}",
-                Code::Success,
-                config.work_duration.as_secs(),
-                config.break_duration.as_secs()
-            );
+            let response = Response::Info(config);
             stream_response(&mut stream, &response);
         }
         Command::Stop => {
@@ -139,19 +134,16 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         }
         Command::Add(dur) => {
             pomodoro.add(dur);
-            stream_response(&mut stream, &Code::Success.to_string());
+            stream_response(&mut stream, &Response::Success(String::new()));
         }
         Command::Subtract(dur) => {
             pomodoro.subtract(dur);
-            stream_response(&mut stream, &Code::Success.to_string());
+            stream_response(&mut stream, &Response::Success(String::new()));
         }
-        Command::Toggle => {
-            eprintln!("This is unreachable code by business logic");
-            process::exit(1);
-        }
+        Command::Toggle => unreachable!("Toggle should have been resolved before this point"),
     }
 }
 
-fn stream_response(stream: &mut UnixStream, response: &str) {
-    let _ = stream.write_all(response.as_bytes());
+fn stream_response(stream: &mut UnixStream, response: &Response) {
+    let _ = stream.write_all(response.to_string().as_bytes());
 }
