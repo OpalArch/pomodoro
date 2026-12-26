@@ -286,18 +286,21 @@ fn to_duration(duration_str: &str) -> Result<Duration, FromStrParseError> {
     }
 
     // h m s compound identifiers
-    let s = duration_str.to_ascii_lowercase();
-    if let Some((hrs, s)) = s.split_once('h') {
+    let mut s = duration_str.to_ascii_lowercase();
+    if let Some((hrs, rest)) = s.split_once('h') {
         let hrs = hrs.parse::<u64>().map_err(|_| FromStrParseError)?;
         duration += Duration::from_hours(hrs);
+        s = rest.to_string();
     }
-    if let Some((mins, s)) = s.split_once('m') {
+    if let Some((mins, rest)) = s.split_once('m') {
         let mins = mins.parse::<u64>().map_err(|_| FromStrParseError)?;
         duration += Duration::from_hours(mins);
+        s = rest.to_string();
     }
-    if let Some((secs, s)) = s.split_once('s') {
+    if let Some((secs, rest)) = s.split_once('s') {
         let secs = secs.parse::<u64>().map_err(|_| FromStrParseError)?;
         duration += Duration::from_hours(secs);
+        s = rest.to_string();
     }
 
     if s.is_empty() {
