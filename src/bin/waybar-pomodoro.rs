@@ -21,22 +21,49 @@ impl fmt::Display for Icon {
 }
 
 fn main() {
-    let Ok(status) = Command::new("pomodoroctl").arg("status").output() else {
-        eprintln!("Error: Couldn't get status");
+    let Ok(output) = Command::new("pomodoroctl").arg("status").output() else {
+        eprintln!("Error: Couldn't get output");
         process::exit(1);
     };
-    let Ok(status) = str::from_utf8(&status.stdout) else {
+    if !output.stderr.is_empty() {
+        match str::from_utf8(&output.stderr) {
+            Ok(err) => {
+                eprintln!("Error: {err}");
+                process::exit(1);
+            }
+            Err(err) => {
+                eprintln!("Error parsing pomodoroctl error!\n{err}");
+                process::exit(1);
+            }
+        }
+    }
+    let Ok(response) = str::from_utf8(&output.stdout) else {
         eprintln!("Error: Couldn't parse status");
         process::exit(1);
     };
-    let status: Vec<&str> = status.split_whitespace().collect();
-    // TODO : graciously handle when daemon is not started
-    let (response, period, time_remaining, is_paused) = (
-        Response::from_str(status[0]).unwrap(),
-        Period::from_str(status[1]).unwrap(),
-        status[2].parse::<u64>().unwrap(),
-        status[3].parse::<bool>().unwrap(),
-    );
+
+    let Ok(response) = Response::from_str(response) else {
+        eprintln!("Error: Malformed response shape\n\t{response}");
+        process::exit(1);
+    };
+
+    let Response::Status {
+        secs: time_remaining,
+        period,
+        is_running: _,
+    } = response
+    else {
+        if let Response::ClientError(msg) = response {
+            eprintln!("Request error: {msg}");
+            process::exit(1);
+        } else if let Response::ServerError(msg) = response {
+            eprintln!("Daemon error: {msg}");
+            process::exit(1);
+        };
+
+        eprintln!("Unexpected response: {response}");
+        process::exit(1);
+    };
 
     let icon = match period {
         Period::Work => Icon::Work,
