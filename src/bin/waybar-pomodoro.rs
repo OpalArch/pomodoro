@@ -4,7 +4,7 @@ use std::{
     str::FromStr,
 };
 
-use pomodoro::{Period, protocol::Code};
+use pomodoro::{Period, protocol::Response};
 
 enum Icon {
     Work,
@@ -30,8 +30,9 @@ fn main() {
         process::exit(1);
     };
     let status: Vec<&str> = status.split_whitespace().collect();
+    // TODO : graciously handle when daemon is not started
     let (response, period, time_remaining, is_paused) = (
-        Code::from_str(status[0]).unwrap(),
+        Response::from_str(status[0]).unwrap(),
         Period::from_str(status[1]).unwrap(),
         status[2].parse::<u64>().unwrap(),
         status[3].parse::<bool>().unwrap(),
