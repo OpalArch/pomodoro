@@ -1,7 +1,7 @@
 use core::fmt;
 use std::{
     str::{self, FromStr},
-    time::{Duration, Instant},
+    time::{Duration, SystemTime},
 };
 
 use protocol::FromStrParseError;
@@ -13,7 +13,7 @@ pub struct Pomodoro {
 
     period: Period,
 
-    undiffed_since: Option<Instant>,
+    undiffed_since: Option<SystemTime>,
     time_remaining: Duration,
 }
 
@@ -32,7 +32,7 @@ impl Pomodoro {
 
     pub fn resume(&mut self) -> bool {
         if !self.is_running() {
-            self.undiffed_since = Some(Instant::now());
+            self.undiffed_since = Some(SystemTime::now());
             return true;
         }
         false
@@ -78,8 +78,13 @@ impl Pomodoro {
             return;
         };
 
-        self.time_remaining = self.time_remaining.saturating_sub(undiffed_since.elapsed());
-        self.undiffed_since = Some(Instant::now());
+        let Ok(elapsed) = undiffed_since.elapsed() else {
+            self.undiffed_since = Some(SystemTime::now());
+            return;
+        };
+
+        self.time_remaining = self.time_remaining.saturating_sub(elapsed);
+        self.undiffed_since = Some(SystemTime::now());
 
         if self.time_remaining.is_zero() {
             self.finish_period();
