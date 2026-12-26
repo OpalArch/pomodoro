@@ -294,12 +294,12 @@ fn to_duration(duration_str: &str) -> Result<Duration, FromStrParseError> {
     }
     if let Some((mins, rest)) = s.split_once('m') {
         let mins = mins.parse::<u64>().map_err(|_| FromStrParseError)?;
-        duration += Duration::from_hours(mins);
+        duration += Duration::from_mins(mins);
         s = rest.to_string();
     }
     if let Some((secs, rest)) = s.split_once('s') {
         let secs = secs.parse::<u64>().map_err(|_| FromStrParseError)?;
-        duration += Duration::from_hours(secs);
+        duration += Duration::from_secs(secs);
         s = rest.to_string();
     }
 
