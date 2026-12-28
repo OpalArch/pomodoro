@@ -3,18 +3,28 @@ use std::{env, path::PathBuf, str::FromStr, time::Duration};
 
 use crate::{Period, PomodoroConfig};
 
-pub const HELP_MESSAGE: &str = "pomodoroctl <command> [options]
+pub const HELP_MESSAGE: &str =
+"
+pomodoroctl <command> <arguments>
 
-- `toggle`
-- `pause`
-- `resume`
-- `skip`
-- `status`
-- `info`
-- `stop`
-- `add <seconds>`
-- `sub <seconds>`
-- `help` | `--help` | `-h`
+Commands:
+    start <work duration> <break duration>              start timer with given values (default: work - 25m, break - 5m)
+    stop                                                terminate daemon
+    init <work duration> <break duration>               initialize timer without starting
+    status                                              get time remaining
+    info                                                get timer info
+    resume                                              resume timer
+    pause                                               pause timer
+    toggle                                              resume timer if paused, pause timer if running
+    skip                                                skip current period
+    add <duration>                                      add duration to timer
+    sub|subtract <duration>                             subtract duration from timer
+    help|--help|-h                                      show this message
+
+Duration must be either:
+    a) positive integer in seconds (e.g. `start 1500 300` for 25 minutes work and 5 minutes break)
+    b) <hours>h, <minutes>m, <seconds>s (e.g. 25m or 1h). Combine in one string if using multiple (e.g. 2m30s for 2 minutes and 30 seconds), in that order. Each unit is optional (i.e. 1h30s is allowed).
+Combining the formats are allowed (e.g. start 15m 180)
 ";
 
 const CODE_SUCCESS: &str = "OK";
@@ -169,6 +179,7 @@ const STATUS_CMD: &str = "status";
 const INFO_CMD: &str = "info";
 const START_CMD: &str = "start";
 const STOP_CMD: &str = "stop";
+const INIT_CMD: &str = "init";
 const ADD_CMD: &str = "add";
 const SUBTRACT_CMD: &str = "sub";
 
@@ -179,8 +190,9 @@ pub enum Command {
     Skip,
     Status,
     Info,
-    Start(PomodoroConfig),
+    Start(Option<PomodoroConfig>),
     Stop,
+    Initialize(Option<PomodoroConfig>),
     Add(Duration),
     Subtract(Duration),
 }
@@ -194,13 +206,26 @@ impl fmt::Display for Command {
             Command::Skip => f.write_str(SKIP_CMD),
             Command::Status => f.write_str(STATUS_CMD),
             Command::Info => f.write_str(INFO_CMD),
-            Command::Start(config) => write!(
-                f,
-                "{} {} {}",
-                START_CMD,
-                config.work_duration.as_secs(),
-                config.break_duration.as_secs()
-            ),
+            Command::Start(conf) => match conf {
+                None => f.write_str(START_CMD),
+                Some(conf) => write!(
+                    f,
+                    "{} {} {}",
+                    START_CMD,
+                    conf.work_duration.as_secs(),
+                    conf.break_duration.as_secs()
+                ),
+            },
+            Command::Initialize(conf) => match conf {
+                None => f.write_str(INIT_CMD),
+                Some(conf) => write!(
+                    f,
+                    "{} {} {}",
+                    INIT_CMD,
+                    conf.work_duration.as_secs(),
+                    conf.break_duration.as_secs()
+                ),
+            },
             Command::Stop => f.write_str(STOP_CMD),
             Command::Add(dur) => write!(f, "{} {}", ADD_CMD, dur.as_secs()),
             Command::Subtract(dur) => write!(f, "{} {}", SUBTRACT_CMD, dur.as_secs()),
@@ -215,12 +240,20 @@ impl FromStr for Command {
             TOGGLE_CMD => Ok(Command::Toggle),
             RESUME_CMD => Ok(Command::Resume),
             PAUSE_CMD => Ok(Command::Pause),
-            STOP_CMD => Ok(Command::Stop),
             SKIP_CMD => Ok(Command::Skip),
+            START_CMD => Ok(Command::Start(None)),
             _ if cmd.starts_with(START_CMD) => {
                 let (_, conf_str) = cmd.split_once(' ').ok_or(FromStrParseError)?;
-                Ok(Command::Start(PomodoroConfig::from_str(conf_str)?))
+                let conf = PomodoroConfig::from_str(conf_str)?;
+                Ok(Command::Start(Some(conf)))
             }
+            INIT_CMD => Ok(Command::Initialize(None)),
+            _ if cmd.starts_with(INIT_CMD) => {
+                let (_, conf_str) = cmd.split_once(' ').ok_or(FromStrParseError)?;
+                let conf = PomodoroConfig::from_str(conf_str)?;
+                Ok(Command::Initialize(Some(conf)))
+            }
+            STOP_CMD => Ok(Command::Stop),
             INFO_CMD => Ok(Command::Info),
             STATUS_CMD => Ok(Command::Status),
             _ if cmd.starts_with(ADD_CMD) => {
@@ -256,6 +289,17 @@ impl FromStr for PomodoroConfig {
             work_duration,
             break_duration,
         })
+    }
+}
+
+impl Default for PomodoroConfig {
+    fn default() -> Self {
+        const DEFAULT_WORK_DURATION_MINS: u64 = 25;
+        const DEFAULT_BREAK_DURATION_MINS: u64 = 5;
+        PomodoroConfig {
+            work_duration: Duration::from_mins(DEFAULT_WORK_DURATION_MINS),
+            break_duration: Duration::from_mins(DEFAULT_BREAK_DURATION_MINS),
+        }
     }
 }
 

@@ -144,6 +144,12 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
             let response = Response::ClientError(reason);
             stream_response(&mut stream, &response);
         }
+        Command::Initialize(_) => {
+            let reason =
+                String::from("`init` is handled by the CLI! The daemon is already running...");
+            let response = Response::ClientError(reason);
+            stream_response(&mut stream, &response);
+        }
         Command::Stop => {
             let reason = String::from("`stop` requires client-side implementation! For now...");
             let response = Response::ClientError(reason);

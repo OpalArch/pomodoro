@@ -6,7 +6,10 @@ use std::{
     str::FromStr,
 };
 
-use pomodoro::protocol::{self, HELP_MESSAGE};
+use pomodoro::{
+    PomodoroConfig,
+    protocol::{self, HELP_MESSAGE},
+};
 
 fn main() {
     const HELP_CMDS: [&str; 3] = ["--help", "-h", "help"];
@@ -18,12 +21,13 @@ fn main() {
         process::exit(0);
     }
 
-    let cmd = args.join(" ");
+    let mut cmd = args.join(" ");
 
-    if let Ok(protocol::Command::Start(conf)) = protocol::Command::from_str(&cmd) {
-        start_pomodorod(conf.work_duration.as_secs(), conf.break_duration.as_secs());
-    } else if let Ok(protocol::Command::Stop) = protocol::Command::from_str(&cmd) {
-        stop_pomodorod();
+    match protocol::Command::from_str(&cmd) {
+        Ok(protocol::Command::Start(conf)) => init_pomodorod(conf, true, &mut cmd),
+        Ok(protocol::Command::Initialize(conf)) => init_pomodorod(conf, false, &mut cmd),
+        Ok(protocol::Command::Stop) => stop_pomodorod(),
+        _ => (),
     }
 
     let Ok(mut stream) = UnixStream::connect(protocol::get_socket_path()) else {
@@ -48,7 +52,7 @@ fn main() {
     let _ = io::stdout().write_all(response.as_bytes());
 }
 
-fn start_pomodorod(work_duration_secs: u64, break_duration_secs: u64) -> ! {
+fn init_pomodorod(conf: Option<PomodoroConfig>, also_start: bool, cmd: &mut String) {
     let Ok(output) = process::Command::new("pgrep").arg("pomodorod").output() else {
         eprintln!("Error: failed to execute `pgrep pomodorod`");
         process::exit(1);
@@ -69,6 +73,17 @@ fn start_pomodorod(work_duration_secs: u64, break_duration_secs: u64) -> ! {
         }
     }
 
+    let (work_duration_secs, break_duration_secs) = match conf {
+        Some(conf) => (conf.work_duration.as_secs(), conf.break_duration.as_secs()),
+        None => {
+            let def_conf = PomodoroConfig::default();
+            (
+                def_conf.work_duration.as_secs(),
+                def_conf.break_duration.as_secs(),
+            )
+        }
+    };
+
     let attempt = process::Command::new("pomodorod")
         .arg(work_duration_secs.to_string())
         .arg(break_duration_secs.to_string())
@@ -77,7 +92,11 @@ fn start_pomodorod(work_duration_secs: u64, break_duration_secs: u64) -> ! {
     match attempt {
         Ok(_) => {
             println!("Pomodoro daemon launched");
-            process::exit(0);
+            if also_start {
+                *cmd = protocol::Command::Resume.to_string();
+            } else {
+                process::exit(0);
+            }
         }
         Err(_) => {
             eprintln!("Error: Pomodoro daemon failed to start");

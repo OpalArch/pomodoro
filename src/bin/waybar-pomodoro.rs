@@ -28,7 +28,7 @@ fn main() {
     if !output.stderr.is_empty() {
         match str::from_utf8(&output.stderr) {
             Ok(err) => {
-                eprintln!("Error: {err}");
+                eprintln!("{err}");
                 process::exit(1);
             }
             Err(err) => {
