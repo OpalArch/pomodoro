@@ -5,12 +5,12 @@ use crate::{Period, PomodoroConfig};
 
 pub const HELP_MESSAGE: &str =
 "
-pomodoroctl <command> <arguments>
+Usage: pomodoroctl <command> [options]
 
 Commands:
     start <work duration> <break duration>              start timer with given values (default: work - 25m, break - 5m)
     stop                                                terminate daemon
-    init <work duration> <break duration>               initialize timer without starting
+    init <work duration> <break duration>               initialize timer without starting (default: same as `start`'s)
     status                                              get time remaining
     info                                                get timer info
     resume                                              resume timer
@@ -21,10 +21,14 @@ Commands:
     sub|subtract <duration>                             subtract duration from timer
     help|--help|-h                                      show this message
 
+Options:
+    -m|--machine-readable                               print raw format
+
 Duration must be either:
-    a) positive integer in seconds (e.g. `start 1500 300` for 25 minutes work and 5 minutes break)
+    a) positive integer in seconds (e.g. `start 1500 300` for 25 minutes work and 5 minutes break).
     b) <hours>h, <minutes>m, <seconds>s (e.g. 25m or 1h). Combine in one string if using multiple (e.g. 2m30s for 2 minutes and 30 seconds), in that order. Each unit is optional (i.e. 1h30s is allowed).
-Combining the formats are allowed (e.g. start 15m 180)
+
+Combining the formats are allowed (e.g. start 15m 180).
 ";
 
 const CODE_SUCCESS: &str = "OK";
@@ -300,6 +304,44 @@ impl Default for PomodoroConfig {
             work_duration: Duration::from_mins(DEFAULT_WORK_DURATION_MINS),
             break_duration: Duration::from_mins(DEFAULT_BREAK_DURATION_MINS),
         }
+    }
+}
+
+pub struct LongPrettyDuration(pub Duration);
+
+impl fmt::Display for LongPrettyDuration {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const SECONDS_IN_AN_HOUR: u64 = 3600;
+        const MINUTES_IN_AN_HOUR: u64 = 60;
+        const SECONDS_IN_A_MINUTE: u64 = 60;
+        let total_secs = self.0.as_secs();
+        let hours = total_secs / SECONDS_IN_AN_HOUR;
+        let mins = total_secs % MINUTES_IN_AN_HOUR / SECONDS_IN_A_MINUTE;
+        let secs = total_secs % SECONDS_IN_A_MINUTE;
+
+        let hours = if hours == 1 {
+            format!("{hours} hour, ")
+        } else if hours > 1 {
+            format!("{hours} hours, ")
+        } else {
+            format!("")
+        };
+        let mins = if mins == 1 {
+            format!("{mins} minute, ")
+        } else if mins == 1 {
+            format!("{mins} minutes, ")
+        } else {
+            format!("")
+        };
+        let secs = if secs == 1 {
+            format!("{secs} second")
+        } else if secs > 1 {
+            format!("{secs} seconds")
+        } else {
+            format!("")
+        };
+
+        write!(f, "{hours}{mins}{secs}")
     }
 }
 

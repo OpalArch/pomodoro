@@ -2,37 +2,23 @@
 
 Pomodoro timer daemon and CLI for Linux, because it totally hasn't been made before!
 
-..this one has **Waybar integration** though!
+..this one has **Waybar integration** though! Which, totally hasn't been made before, either! /s
 
-_I did this to learn Rust and a bit of systems programming. This is 100% hand-written._
-
-_Also, I use the timer myself daily. Or plan to, at the time of writing._
+_This is 100% hand-written. I did this to learn Rust and a bit of Linux/Unix systems programming. Also, I use the timer myself daily._
 
 ## How to use
 
-Note: This is in early development. API might change.
-
 Tl;dr:
 
-1. Start `pomodorod <work_duration> <break_duration> &`.
-2. Run `pomodoroctl status` to get info and `pomodoroctl resume` to continue.
+1. Start timer with `pomodoroctl start`.
+2. Run `pomodoroctl status` to see remaining time left.
 3. Optionally, create a custom module in waybar (see [waybar-pomodoro](#waybar-pomodoro)).
-4. Repeat step 2 every time a period finishes.
 
 There are three binaries:
 
 ### pomodorod
 
-The daemon and owner of the pomodoro timer.
-
-Requires `work_duration` and `break_duration` arguments in seconds.
-
-My tip is to use Bash's `$(( ))` operator to calculate in shell. Ex:
-
-```bash
-# Set work duration to 25 minutes and break duration to 5. Send it to background.
-pomodorod $(( 60 * 25 )) $(( 60 * 5 )) &
-```
+The daemon and owner of the pomodoro timer. You don't need to interact with this directly. You can use `pomodoroctl`.
 
 ### pomodoroctl
 
@@ -40,7 +26,21 @@ A CLI frontend that communicates with the daemon.
 
 Run `pomodoroctl --help` for available commands.
 
-The top two subcommands you'll most use are probably `status` and `resume`.
+Sample usage:
+
+```bash
+# Start the timer
+pomodoroctl start
+
+# Start the timer with work duration set to 15 minutes and break duration set to 5 minutes
+pomodoroctl start 15m 5m
+
+# See remaining time
+pomodoroctl status
+
+# Stop the timer
+pomodoroctl stop
+```
 
 ### waybar-pomodoro
 

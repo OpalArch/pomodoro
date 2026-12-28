@@ -21,7 +21,11 @@ impl fmt::Display for Icon {
 }
 
 fn main() {
-    let Ok(output) = Command::new("pomodoroctl").arg("status").output() else {
+    let Ok(output) = Command::new("pomodoroctl")
+        .arg("status")
+        .arg("--machine-readable")
+        .output()
+    else {
         eprintln!("Error: Couldn't get output");
         process::exit(1);
     };

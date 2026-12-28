@@ -9,7 +9,7 @@ use std::{
 
 use pomodoro::{
     Pomodoro, PomodoroConfig,
-    protocol::{self, Command, Response},
+    protocol::{self, Command, HELP_MESSAGE, Response},
 };
 
 fn main() {
@@ -75,7 +75,7 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
     };
 
     let Ok(mut cmd) = Command::from_str(cmd) else {
-        let reason = String::from("invalid arguments");
+        let reason = format!("invalid arguments.\n{HELP_MESSAGE}");
         let response = Response::ServerError(reason);
         stream_response(&mut stream, &response);
         return;

@@ -4,21 +4,32 @@ use std::{
     os::unix::net::UnixStream,
     process,
     str::FromStr,
+    thread,
+    time::Duration,
 };
 
 use pomodoro::{
     PomodoroConfig,
-    protocol::{self, HELP_MESSAGE},
+    protocol::{self, HELP_MESSAGE, LongPrettyDuration, Response},
 };
 
 fn main() {
     const HELP_CMDS: [&str; 3] = ["--help", "-h", "help"];
+    const MACHINE_READABLE: [&str; 2] = ["-m", "--machine-readable"];
 
-    let args: Vec<String> = env::args().skip(1).collect();
+    let mut args: Vec<String> = env::args().skip(1).collect();
 
     if args.is_empty() || HELP_CMDS.contains(&args[0].as_str()) {
         println!("{}", HELP_MESSAGE);
         process::exit(0);
+    }
+
+    let is_machine_readable = args
+        .last()
+        .is_some_and(|arg| MACHINE_READABLE.contains(&arg.as_str()));
+
+    if is_machine_readable {
+        args.pop();
     }
 
     let mut cmd = args.join(" ");
@@ -49,7 +60,34 @@ fn main() {
         process::exit(3);
     };
 
-    let _ = io::stdout().write_all(response.as_bytes());
+    if is_machine_readable {
+        let _ = io::stdout().write_all(response.as_bytes());
+    } else {
+        let response = Response::from_str(response).unwrap();
+        match response {
+            Response::Success(msg) => println!("{msg}"),
+            Response::Status {
+                period,
+                secs,
+                is_running,
+            } => {
+                let mins = secs / 60;
+                let secs = secs % 60;
+                let running = if is_running { "RUNNING" } else { "PAUSED" };
+                println!("Period: {period}\nTime remaining: {mins}:{secs:02}\n{running}");
+            }
+            Response::Info(PomodoroConfig {
+                work_duration,
+                break_duration,
+            }) => {
+                let work_duration = LongPrettyDuration(work_duration);
+                let break_duration = LongPrettyDuration(break_duration);
+                println!("Work duration: {work_duration}\nBreak duration: {break_duration}")
+            }
+            Response::ClientError(msg) => println!("Error: {msg}"),
+            Response::ServerError(msg) => println!("Error: {msg}"),
+        }
+    }
 }
 
 fn init_pomodorod(conf: Option<PomodoroConfig>, also_start: bool, cmd: &mut String) {
@@ -94,6 +132,7 @@ fn init_pomodorod(conf: Option<PomodoroConfig>, also_start: bool, cmd: &mut Stri
             println!("Pomodoro daemon launched");
             if also_start {
                 *cmd = protocol::Command::Resume.to_string();
+                thread::sleep(Duration::from_secs(1));
             } else {
                 process::exit(0);
             }
