@@ -8,8 +8,8 @@ use std::{
 };
 
 use pomodoro::{
-    Pomodoro, PomodoroConfig,
-    protocol::{self, Command, HELP_MESSAGE, Response},
+    Period, Pomodoro, PomodoroConfig,
+    protocol::{self, Command, HELP_MESSAGE, LongPrettyDuration, Response},
 };
 
 fn main() {
@@ -95,6 +95,8 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
     match cmd {
         Command::Resume => {
             let response = if pomodoro.resume() {
+                let (period, time_remaining, _) = pomodoro.time_left();
+                sync_notification(time_remaining, period);
                 Response::Success(String::new())
             } else {
                 let reason = String::from("timer is already running");
@@ -131,11 +133,15 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         }
         Command::Add(dur) => {
             pomodoro.add(dur);
-            stream_response(&mut stream, &Response::Success(String::new()));
+            let dur = LongPrettyDuration(dur);
+            let msg = format!("Added {dur} from timer");
+            stream_response(&mut stream, &Response::Success(msg));
         }
         Command::Subtract(dur) => {
             pomodoro.subtract(dur);
-            stream_response(&mut stream, &Response::Success(String::new()));
+            let dur = LongPrettyDuration(dur);
+            let msg = format!("Subtracted {dur} from timer");
+            stream_response(&mut stream, &Response::Success(msg));
         }
         Command::Toggle => unreachable!("Toggle should have been resolved before this point"),
         Command::Start(_) => {
@@ -160,4 +166,10 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
 
 fn stream_response(stream: &mut UnixStream, response: &Response) {
     let _ = stream.write_all(response.to_string().as_bytes());
+}
+
+fn sync_notification(delay: Duration, period: Period) {
+    // sleep here
+    // execute event here if not interrupted before delay
+    todo!()
 }

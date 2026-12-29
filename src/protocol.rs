@@ -1,5 +1,5 @@
 use core::fmt;
-use std::{env, path::PathBuf, str::FromStr, time::Duration};
+use std::{env, path::PathBuf, process, str::FromStr, time::Duration};
 
 use crate::{Period, PomodoroConfig};
 
@@ -358,6 +358,15 @@ pub fn get_socket_path() -> PathBuf {
     };
     let socket_path = socket_dir.join(SOCKET_NAME);
     socket_path
+}
+
+pub fn send_notification(period: Period) {
+    const APP_NAME: &str = "POMODORO";
+    let _ = process::Command::new("notify-send")
+        .arg(format!("--app-name={APP_NAME}"))
+        .arg(format!("{period} over!"))
+        .arg("--urgency=low")
+        .output();
 }
 
 // this could be better

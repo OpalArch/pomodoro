@@ -8,6 +8,8 @@ _This is 100% hand-written. I did this to learn Rust and a bit of Linux/Unix sys
 
 ## How to use
 
+Optional dependency: [`libnotify`](https://wiki.archlinux.org/title/Desktop_notifications#Libnotify) to get notified when a session timer is up.
+
 Tl;dr:
 
 1. Start timer with `pomodoroctl start`.

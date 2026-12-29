@@ -4,7 +4,10 @@ use std::{
     str::FromStr,
 };
 
-use pomodoro::{Period, protocol::Response};
+use pomodoro::{
+    Period,
+    protocol::{self, Response},
+};
 
 enum Icon {
     Work,
@@ -47,7 +50,7 @@ fn main() {
     };
 
     let Ok(response) = Response::from_str(response) else {
-        eprintln!("Error: Malformed response shape\n\t{response}");
+        eprintln!("Error: Malformed response shape\n{response}");
         process::exit(1);
     };
 
@@ -77,20 +80,7 @@ fn main() {
     let minutes = time_remaining / 60;
     let seconds = time_remaining % 60;
 
-    if minutes == 0 && seconds == 0 {
-        send_notification(&period);
-    }
-
     let text = format!("{icon}  {minutes}:{seconds:02}{pause_indicator}");
     let tooltip = format!("{period} period");
     println!("{text}\n{tooltip}");
-}
-
-fn send_notification(period: &Period) {
-    const APP_NAME: &str = "POMODORO";
-    let _ = Command::new("notify-send")
-        .arg(format!("--app-name={APP_NAME}"))
-        .arg(format!("{period} over!"))
-        .arg("--urgency=low")
-        .output();
 }

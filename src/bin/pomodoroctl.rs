@@ -20,7 +20,7 @@ fn main() {
     let mut args: Vec<String> = env::args().skip(1).collect();
 
     if args.is_empty() || HELP_CMDS.contains(&args[0].as_str()) {
-        println!("{}", HELP_MESSAGE);
+        println!("{HELP_MESSAGE}");
         process::exit(0);
     }
 
