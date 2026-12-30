@@ -101,6 +101,7 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro, notifier: &mut
             let response = if pomodoro.resume() {
                 let (period, time_remaining, _) = pomodoro.time_left();
                 notifier.set(time_remaining, period);
+
                 Response::Success(String::new())
             } else {
                 let reason = String::from("timer is already running");
@@ -139,14 +140,20 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro, notifier: &mut
         }
         Command::Add(dur) => {
             pomodoro.add(dur);
-            notifier.set(dur, pomodoro.period());
+            if pomodoro.is_running() {
+                let (period, time_remaining, _) = pomodoro.time_left();
+                notifier.set(time_remaining, period);
+            }
             let dur = LongPrettyDuration(dur);
             let msg = format!("Added {dur} from timer");
             stream_response(&mut stream, &Response::Success(msg));
         }
         Command::Subtract(dur) => {
             pomodoro.subtract(dur);
-            notifier.set(dur, pomodoro.period());
+            if pomodoro.is_running() {
+                let (period, time_remaining, _) = pomodoro.time_left();
+                notifier.set(time_remaining, period);
+            }
             let dur = LongPrettyDuration(dur);
             let msg = format!("Subtracted {dur} from timer");
             stream_response(&mut stream, &Response::Success(msg));

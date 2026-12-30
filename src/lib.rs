@@ -51,10 +51,6 @@ impl Pomodoro {
         self.finish_period();
     }
 
-    pub fn period(&self) -> Period {
-        self.period
-    }
-
     pub fn time_left(&mut self) -> (Period, Duration, bool) {
         self.update_time_remaining();
         (self.period, self.time_remaining, self.is_running())

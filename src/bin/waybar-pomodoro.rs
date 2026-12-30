@@ -4,10 +4,7 @@ use std::{
     str::FromStr,
 };
 
-use pomodoro::{
-    Period,
-    protocol::{self, Response},
-};
+use pomodoro::{Period, protocol::Response};
 
 enum Icon {
     Work,
