@@ -4,6 +4,8 @@ use std::{
     os::unix::net::{UnixListener, UnixStream},
     process,
     str::FromStr,
+    sync::mpsc::{self, RecvTimeoutError, Sender},
+    thread,
     time::Duration,
 };
 
@@ -36,6 +38,8 @@ fn main() {
         break_duration: Duration::from_secs(break_duration),
     });
 
+    let mut notifier = Notifier::new();
+
     let socket_path = protocol::get_socket_path();
 
     let _ = fs::remove_file(&socket_path);
@@ -55,11 +59,11 @@ fn main() {
             eprintln!("Error: failed to handle connection");
             continue;
         };
-        handle_client(stream, &mut pomodoro);
+        handle_client(stream, &mut pomodoro, &mut notifier);
     }
 }
 
-fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
+fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro, notifier: &mut Notifier) {
     let mut buf = [0u8; 64];
     let Ok(size) = stream.read(&mut buf) else {
         let reason = String::from("failed to read stream");
@@ -96,7 +100,7 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         Command::Resume => {
             let response = if pomodoro.resume() {
                 let (period, time_remaining, _) = pomodoro.time_left();
-                sync_notification(time_remaining, period);
+                notifier.set(time_remaining, period);
                 Response::Success(String::new())
             } else {
                 let reason = String::from("timer is already running");
@@ -106,6 +110,7 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         }
         Command::Pause => {
             let response = if pomodoro.pause() {
+                notifier.clear();
                 Response::Success(String::new())
             } else {
                 let reason = String::from("timer is already paused");
@@ -115,6 +120,7 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         }
         Command::Skip => {
             pomodoro.skip();
+            notifier.clear();
             stream_response(&mut stream, &Response::Success(String::new()));
         }
         Command::Status => {
@@ -133,12 +139,14 @@ fn handle_client(mut stream: UnixStream, pomodoro: &mut Pomodoro) {
         }
         Command::Add(dur) => {
             pomodoro.add(dur);
+            notifier.set(dur, pomodoro.period());
             let dur = LongPrettyDuration(dur);
             let msg = format!("Added {dur} from timer");
             stream_response(&mut stream, &Response::Success(msg));
         }
         Command::Subtract(dur) => {
             pomodoro.subtract(dur);
+            notifier.set(dur, pomodoro.period());
             let dur = LongPrettyDuration(dur);
             let msg = format!("Subtracted {dur} from timer");
             stream_response(&mut stream, &Response::Success(msg));
@@ -168,8 +176,33 @@ fn stream_response(stream: &mut UnixStream, response: &Response) {
     let _ = stream.write_all(response.to_string().as_bytes());
 }
 
-fn sync_notification(delay: Duration, period: Period) {
-    // sleep here
-    // execute event here if not interrupted before delay
-    todo!()
+struct Notifier {
+    tx: Option<Sender<()>>,
+}
+
+impl Notifier {
+    fn new() -> Self {
+        Self { tx: None }
+    }
+
+    fn set(&mut self, delay: Duration, period: Period) {
+        self.clear();
+
+        let (tx, rx) = mpsc::channel();
+
+        self.tx = Some(tx);
+
+        thread::spawn(move || match rx.recv_timeout(delay) {
+            Ok(_) => (),
+            Err(RecvTimeoutError::Timeout) => protocol::send_notification(period),
+            Err(RecvTimeoutError::Disconnected) => (),
+        });
+    }
+
+    fn clear(&mut self) {
+        if let Some(tx) = &mut self.tx.as_ref() {
+            let _ = tx.send(());
+            self.tx = None;
+        }
+    }
 }
